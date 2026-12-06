@@ -14,9 +14,11 @@ image: ghcr.io/codyc1515/github-actions-runner
 options:
   github_url: null
   runner_token: null
+  runner_allow_passwordless_sudo: false
 schema:
   github_url: str
   runner_token: password
   runner_name: str?
   runner_labels: str?
   runner_workdir: str?
+  runner_allow_passwordless_sudo: bool?
