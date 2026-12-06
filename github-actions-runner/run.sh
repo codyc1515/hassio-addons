@@ -17,7 +17,7 @@ if [[ "$(id -u)" = "0" ]]; then
     allow_sudo="$(jq -r '.runner_allow_passwordless_sudo // false' /data/options.json 2>/dev/null || true)"
   fi
   if [[ "${allow_sudo}" = "true" ]]; then
-    printf 'runner ALL=(ALL) NOPASSWD:ALL\\n' > /etc/sudoers.d/runner-app
+    printf 'runner ALL=(ALL) NOPASSWD:ALL\n' > /etc/sudoers.d/runner-app
     chmod 0440 /etc/sudoers.d/runner-app
   else
     rm -f /etc/sudoers.d/runner-app
