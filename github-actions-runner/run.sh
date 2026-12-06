@@ -98,5 +98,27 @@ else
   echo "Runner already configured. Skipping registration."
 fi
 
+# A previous self-update may leave its extracted download under _work/_update.
+# Only run housekeeping before the listener starts (no runner job is active).
+# The configured work folder is persisted in .runner and may differ from the
+# current app options, so prefer the registered value when available.
+registered_workdir=""
+if [[ -f .runner ]]; then
+  registered_workdir="$(jq -r '.WorkFolder // empty' .runner 2>/dev/null || true)"
+fi
+workdir="${registered_workdir:-${RUNNER_WORKDIR}}"
+if [[ "${workdir}" = /* ]]; then
+  workdir_path="$(realpath -m -- "${workdir}")"
+else
+  workdir_path="$(realpath -m -- "${RUNNER_HOME}/${workdir}")"
+fi
+
+# Only delete the updater's private staging directory when it is physically
+# inside the runner installation; never follow a symlink or touch job folders.
+if [[ "${workdir_path}" = "${RUNNER_HOME}/"* && -d "${workdir_path}/_update" && ! -L "${workdir_path}/_update" ]]; then
+  echo "Cleaning stale runner update staging: ${workdir_path}/_update"
+  rm -rf -- "${workdir_path}/_update"
+fi
+
 echo "Starting runner..."
 exec ./run.sh
