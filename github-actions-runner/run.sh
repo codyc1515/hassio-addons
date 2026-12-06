@@ -130,5 +130,9 @@ if ! /usr/local/bin/runner-maintenance; then
   echo "Warning: runner housekeeping failed; continuing startup" >&2
 fi
 
+# Do not leak Home Assistant's Supervisor token or the short-lived runner
+# registration token into the listener and its subsequent workflow processes.
+unset SUPERVISOR_TOKEN RUNNER_TOKEN
+
 echo "Starting runner..."
 exec ./run.sh
