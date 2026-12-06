@@ -1,0 +1,88 @@
+name: Check GitHub Actions Runner version
+
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  propose-runner-update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check upstream runner and prepare version bump
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import pathlib
+          import re
+          import urllib.request
+
+          request = urllib.request.Request(
+              "https://api.github.com/repos/actions/runner/releases/latest",
+              headers={
+                  "Accept": "application/vnd.github+json",
+                  "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                  "User-Agent": "hassio-addons-runner-version-check",
+              },
+          )
+          with urllib.request.urlopen(request, timeout=30) as response:
+              release = json.load(response)
+          latest = release["tag_name"].removeprefix("v")
+          if not re.fullmatch(r"\d+\.\d+\.\d+", latest):
+              raise SystemExit(f"Unexpected runner version: {latest!r}")
+
+          dockerfile = pathlib.Path("github-actions-runner/Dockerfile")
+          text = dockerfile.read_text()
+          match = re.search(r'^ARG RUNNER_VERSION="(\d+\.\d+\.\d+)"$', text, re.M)
+          if not match:
+              raise SystemExit("Cannot find pinned RUNNER_VERSION")
+          current = match.group(1)
+          if tuple(map(int, latest.split("."))) <= tuple(map(int, current.split("."))):
+              print(f"Runner {current} is current (upstream: {latest})")
+              raise SystemExit(0)
+
+          dockerfile.write_text(text.replace(f'ARG RUNNER_VERSION="{current}"', f'ARG RUNNER_VERSION="{latest}"', 1))
+          config = pathlib.Path("github-actions-runner/config.yaml")
+          config_text = config.read_text()
+          version_match = re.search(r'^version: "(\d+)\.(\d+)\.(\d+)"$', config_text, re.M)
+          if not version_match:
+              raise SystemExit("Cannot find add-on semver")
+          major, minor, patch = map(int, version_match.groups())
+          old_version = version_match.group(0)
+          new_version = f"{major}.{minor}.{patch + 1}"
+          config.write_text(config_text.replace(old_version, f'version: "{new_version}"', 1))
+
+          changelog = pathlib.Path("github-actions-runner/CHANGELOG.md")
+          changelog_text = changelog.read_text()
+          header = f"## {new_version}\n\n- Update bundled GitHub Actions Runner from {current} to {latest}.\n\n"
+          changelog.write_text(changelog_text.replace("# Changelog\n", "# Changelog\n\n" + header, 1))
+          print(f"Prepared add-on {new_version}: runner {current} -> {latest}")
+          PY
+
+      - name: Propose reviewable runner update
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ github.token }}
+          branch: automation/update-actions-runner
+          delete-branch: true
+          commit-message: "chore(runner): update bundled GitHub Actions runner"
+          title: "chore(runner): refresh bundled GitHub Actions Runner"
+          body: |
+            Automated weekly check of the latest stable actions/runner release.
+            Updates the pinned runner version, increments the Home Assistant app patch version,
+            and updates the changelog. Review build and compatibility before merging.
+          add-paths: |
+            github-actions-runner/Dockerfile
+            github-actions-runner/config.yaml
+            github-actions-runner/CHANGELOG.md
