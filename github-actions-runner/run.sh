@@ -6,7 +6,22 @@ PERSIST_ROOT="/data/actions-runner"
 
 if [[ "$(id -u)" = "0" ]]; then
   mkdir -p "${PERSIST_ROOT}"
-  chown -R runner:runner "${PERSIST_ROOT}" "${RUNNER_HOME}"
+  chown -R runner:runner "${PERSIST_ROOT}"
+  # Runner installation is already owned by runner in the image. Avoid a
+  # recursive chown that can copy up large image layers under overlayfs.
+  chown runner:runner "${RUNNER_HOME}"
+  
+  # Passwordless sudo is opt-in; Docker socket access remains a separate risk.
+  allow_sudo="${RUNNER_ALLOW_PASSWORDLESS_SUDO:-}"
+  if [[ -z "${allow_sudo}" && -r /data/options.json ]]; then
+    allow_sudo="$(jq -r '.runner_allow_passwordless_sudo // false' /data/options.json 2>/dev/null || true)"
+  fi
+  if [[ "${allow_sudo}" = "true" ]]; then
+    printf 'runner ALL=(ALL) NOPASSWD:ALL\\n' > /etc/sudoers.d/runner-app
+    chmod 0440 /etc/sudoers.d/runner-app
+  else
+    rm -f /etc/sudoers.d/runner-app
+  fi
   exec sudo -E -H -u runner /run.sh
 fi
 
@@ -98,26 +113,21 @@ else
   echo "Runner already configured. Skipping registration."
 fi
 
-# A previous self-update may leave its extracted download under _work/_update.
-# Only run housekeeping before the listener starts (no runner job is active).
-# The configured work folder is persisted in .runner and may differ from the
-# current app options, so prefer the registered value when available.
-registered_workdir=""
-if [[ -f .runner ]]; then
-  registered_workdir="$(jq -r '.WorkFolder // empty' .runner 2>/dev/null || true)"
+# Fail with a clear diagnostic if persisted runner registration is incomplete.
+# Never silently replace a registered runner with a fresh identity.
+if ! jq -e '.WorkFolder | type == "string"' .runner >/dev/null 2>&1; then
+  echo "Runner registration metadata is invalid; check /data/actions-runner/.runner" >&2
+  exit 1
 fi
-workdir="${registered_workdir:-${RUNNER_WORKDIR}}"
-if [[ "${workdir}" = /* ]]; then
-  workdir_path="$(realpath -m -- "${workdir}")"
-else
-  workdir_path="$(realpath -m -- "${RUNNER_HOME}/${workdir}")"
+if [[ ! -s .credentials || ! -s .credentials_rsaparams ]]; then
+  echo "Runner credentials are missing; recover registration rather than recreating it automatically" >&2
+  exit 1
 fi
 
-# Only delete the updater's private staging directory when it is physically
-# inside the runner installation; never follow a symlink or touch job folders.
-if [[ "${workdir_path}" = "${RUNNER_HOME}/"* && -d "${workdir_path}/_update" && ! -L "${workdir_path}/_update" ]]; then
-  echo "Cleaning stale runner update staging: ${workdir_path}/_update"
-  rm -rf -- "${workdir_path}/_update"
+# Perform housekeeping only while the runner listener is stopped.
+# Errors in housekeeping must not prevent the runner from connecting.
+if ! /usr/local/bin/runner-maintenance; then
+  echo "Warning: runner housekeeping failed; continuing startup" >&2
 fi
 
 echo "Starting runner..."
