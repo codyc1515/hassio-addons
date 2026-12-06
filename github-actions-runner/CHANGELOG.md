@@ -3,8 +3,8 @@
 ## 0.1.4
 
 - Remove abandoned GitHub Actions runner `_work/_update` staging files on app startup, including when a custom registered work directory is configured inside the runner installation.
-- Bundle GitHub Actions Runner 2.338.2 so a fresh container does not immediately download the previously observed update.
-- Disable in-container auto-updates for newly registered runners. Preserve existing runner registration and its current update preference; no automatic re-registration or deletion of active binaries.
+- Resolve and download the latest stable GitHub Actions Runner release at image-build time instead of hardcoding a runner version.
+- Keep GitHub Actions Runner automatic updates enabled for new and existing registrations, and preserve existing registration credentials.
 
 ## latest
 
