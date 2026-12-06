@@ -66,7 +66,7 @@ RUN mkdir -p /home/runner/actions-runner \
        "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/actions-runner-linux-${RUNNER_ARCH}-${RUNNER_VERSION}.tar.gz" \
     && tar -xzf actions-runner.tar.gz \
     && rm actions-runner.tar.gz \
-    && printf "%s\\n" "${RUNNER_VERSION}" > .image-runner-version
+    && printf "%s\n" "${RUNNER_VERSION}" > .image-runner-version
 
 ENV AGENT_TOOLSDIRECTORY=/opt/hostedtoolcache
 ENV RUNNER_TOOL_CACHE=/opt/hostedtoolcache
