@@ -87,7 +87,6 @@ if [[ ! -f .runner ]]; then
     --work "${RUNNER_WORKDIR}" \
     --labels "${RUNNER_LABELS}" \
     --unattended \
-    --disableupdate \
     --replace
 
   for f in .credentials .credentials_rsaparams .runner .service; do
