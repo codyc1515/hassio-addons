@@ -47,7 +47,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 RUN useradd -m -d /home/runner runner \
     && usermod -aG sudo,docker runner \
-    && echo "runner ALL=(ALL) NOPASSWD:ALL" >> /etc/sudoers
+    && mkdir -p /etc/sudoers.d
 
 WORKDIR /home/runner
 
@@ -65,7 +65,8 @@ RUN mkdir -p /home/runner/actions-runner \
     && curl -fsSL --retry 3 -o actions-runner.tar.gz \
        "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/actions-runner-linux-${RUNNER_ARCH}-${RUNNER_VERSION}.tar.gz" \
     && tar -xzf actions-runner.tar.gz \
-    && rm actions-runner.tar.gz
+    && rm actions-runner.tar.gz \
+    && printf "%s\\n" "${RUNNER_VERSION}" > .image-runner-version
 
 ENV AGENT_TOOLSDIRECTORY=/opt/hostedtoolcache
 ENV RUNNER_TOOL_CACHE=/opt/hostedtoolcache
@@ -103,7 +104,8 @@ RUN set -eux; \
     rm -rf /tmp/python-toolcache
 
 COPY run.sh /run.sh
-RUN chmod +x /run.sh && chown -R runner:runner /home/runner /opt/hostedtoolcache
+COPY maintenance.sh /usr/local/bin/runner-maintenance
+RUN chmod +x /run.sh /usr/local/bin/runner-maintenance && chown -R runner:runner /home/runner /opt/hostedtoolcache
 
 USER root
 WORKDIR /home/runner/actions-runner
