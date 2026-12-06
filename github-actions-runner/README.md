@@ -15,10 +15,10 @@ Optional options:
 
 - This app uses image `ghcr.io/codyc1515/github-actions-runner` with add-on version tags (for example `0.1.2`).
 - On each start, the app removes abandoned `_update` staging files from the registered runner work directory. It does not delete job workspaces or active runner binaries.
-- Fresh runner registrations use `--disableupdate` so the runner version is managed through image releases rather than downloading software into the writable layer. Existing registrations retain their previous auto-update setting; the app will not forcibly re-register them.
-- The Docker image is pinned to runner version `2.338.2` as of add-on version `0.1.4`. Publish updated images regularly (at least monthly, and sooner for critical runner updates); GitHub enforces runner freshness and may stop scheduling jobs to outdated self-hosted runners.
+- GitHub Actions Runner automatic updates remain enabled for fresh registrations; existing runner registrations are preserved.
+- Image builds discover the latest stable runner release from the GitHub API. The publish workflow passes the resolved version to Docker as a build argument to invalidate the cached download layer when upstream changes. Local Docker builds can omit the argument and resolve `latest` themselves.
 - The runner is persistent: container restarts do not auto-remove or re-register it.
 - After first successful registration, the runner starts from existing local config and does not need a fresh token on normal reconnect/restart.
 - Docker socket is expected for Docker-based job execution.
 - If Home Assistant logs `401`/`403` pull errors from GHCR, confirm the publish workflow succeeded and package visibility is set to `Public`.
-- The image pre-seeds Python in the GitHub Actions toolcache (`3.11.15` by default) so `actions/setup-python` can resolve `3.11` without a runtime download.
+- The image pre-seeds Python in the GitHub Actions toolcache (`3.12.13` by default) so `actions/setup-python` can resolve `3.11` without a runtime download.
