@@ -1,6 +1,6 @@
 FROM ubuntu:22.04
 
-ARG RUNNER_VERSION="2.338.2"
+ARG RUNNER_VERSION="latest"
 ARG PYTHON_RELEASE_TAGS="3.12.13-22652080177"
 ARG PLAYWRIGHT_PY_VERSION="1.58.0"
 ARG REQUESTS_VERSION="2.33.1"
@@ -58,8 +58,11 @@ RUN mkdir -p /home/runner/actions-runner \
        elif [ "$ARCH" = "arm64" ]; then RUNNER_ARCH="arm64"; \
        elif [ "$ARCH" = "arm/v7" ] || [ "$ARCH" = "arm" ]; then RUNNER_ARCH="arm"; \
        else echo "Unsupported arch: $ARCH" && exit 1; fi \
-    && echo "Downloading runner for $RUNNER_ARCH" \
-    && curl -fsSL -o actions-runner.tar.gz \
+    && if [ "$RUNNER_VERSION" = "latest" ]; then \
+         RUNNER_VERSION="$(curl -fsSL --retry 3 https://api.github.com/repos/actions/runner/releases/latest | jq -er '.tag_name | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) | ltrimstr("v")')"; \
+       fi \
+    && echo "Downloading GitHub Actions runner version $RUNNER_VERSION for $RUNNER_ARCH" \
+    && curl -fsSL --retry 3 -o actions-runner.tar.gz \
        "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/actions-runner-linux-${RUNNER_ARCH}-${RUNNER_VERSION}.tar.gz" \
     && tar -xzf actions-runner.tar.gz \
     && rm actions-runner.tar.gz
