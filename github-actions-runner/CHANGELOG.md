@@ -2,9 +2,12 @@
 
 ## 0.1.4
 
-- Remove abandoned GitHub Actions runner `_work/_update` staging files on app startup, including when a custom registered work directory is configured inside the runner installation.
-- Resolve and download the latest stable GitHub Actions Runner release at image-build time instead of hardcoding a runner version.
-- Keep GitHub Actions Runner automatic updates enabled for new and existing registrations, and preserve existing registration credentials.
+- Keep built-in runner automatic updates enabled and resolve the latest stable runner for new image builds.
+- Introduce guarded startup housekeeping: remove completed update staging and obsolete runtime versions while preserving active and image-bundled versions.
+- Avoid recursively changing ownership of all bundled runner files on every startup.
+- Validate persisted registration metadata and credentials before starting; never silently re-register.
+- Make passwordless sudo opt-in (disabled by default) and document Docker socket risks.
+- Add PR syntax/maintenance tests and correct Python tool-cache documentation.
 
 ## latest
 
