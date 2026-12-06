@@ -6,7 +6,22 @@ PERSIST_ROOT="/data/actions-runner"
 
 if [[ "$(id -u)" = "0" ]]; then
   mkdir -p "${PERSIST_ROOT}"
-  chown -R runner:runner "${PERSIST_ROOT}" "${RUNNER_HOME}"
+  chown -R runner:runner "${PERSIST_ROOT}"
+  # Runner installation is already owned by runner in the image. Avoid a
+  # recursive chown that can copy up large image layers under overlayfs.
+  chown runner:runner "${RUNNER_HOME}"
+  
+  # Passwordless sudo is opt-in; Docker socket access remains a separate risk.
+  allow_sudo="${RUNNER_ALLOW_PASSWORDLESS_SUDO:-}"
+  if [[ -z "${allow_sudo}" && -r /data/options.json ]]; then
+    allow_sudo="$(jq -r '.runner_allow_passwordless_sudo // false' /data/options.json 2>/dev/null || true)"
+  fi
+  if [[ "${allow_sudo}" = "true" ]]; then
+    printf 'runner ALL=(ALL) NOPASSWD:ALL\n' > /etc/sudoers.d/runner-app
+    chmod 0440 /etc/sudoers.d/runner-app
+  else
+    rm -f /etc/sudoers.d/runner-app
+  fi
   exec sudo -E -H -u runner /run.sh
 fi
 
@@ -97,6 +112,27 @@ if [[ ! -f .runner ]]; then
 else
   echo "Runner already configured. Skipping registration."
 fi
+
+# Fail with a clear diagnostic if persisted runner registration is incomplete.
+# Never silently replace a registered runner with a fresh identity.
+if ! jq -e '.WorkFolder | type == "string"' .runner >/dev/null 2>&1; then
+  echo "Runner registration metadata is invalid; check /data/actions-runner/.runner" >&2
+  exit 1
+fi
+if [[ ! -s .credentials || ! -s .credentials_rsaparams ]]; then
+  echo "Runner credentials are missing; recover registration rather than recreating it automatically" >&2
+  exit 1
+fi
+
+# Perform housekeeping only while the runner listener is stopped.
+# Errors in housekeeping must not prevent the runner from connecting.
+if ! /usr/local/bin/runner-maintenance; then
+  echo "Warning: runner housekeeping failed; continuing startup" >&2
+fi
+
+# Do not leak Home Assistant's Supervisor token or the short-lived runner
+# registration token into the listener and its subsequent workflow processes.
+unset SUPERVISOR_TOKEN RUNNER_TOKEN
 
 echo "Starting runner..."
 exec ./run.sh

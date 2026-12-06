@@ -1,0 +1,38 @@
+name: Validate GitHub Actions Runner app
+
+on:
+  pull_request:
+    paths:
+      - github-actions-runner/**
+      - .github/workflows/validate-github-actions-runner.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate shell syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n github-actions-runner/run.sh
+          bash -n github-actions-runner/maintenance.sh
+          bash -n github-actions-runner/tests/test-maintenance.sh
+      - name: Test updater cleanup safety
+        shell: bash
+        run: bash github-actions-runner/tests/test-maintenance.sh
+      - name: Validate add-on metadata
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import re
+          text = pathlib.Path("github-actions-runner/config.yaml").read_text()
+          assert re.search(r'^version: "\d+\.\d+\.\d+"$', text, re.M)
+          assert 'runner_allow_passwordless_sudo: bool?' in text
+          print("Home Assistant app metadata checks passed")
+          PY

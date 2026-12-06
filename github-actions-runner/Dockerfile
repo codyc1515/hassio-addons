@@ -1,6 +1,6 @@
 FROM ubuntu:22.04
 
-ARG RUNNER_VERSION="2.334.0"
+ARG RUNNER_VERSION="latest"
 ARG PYTHON_RELEASE_TAGS="3.12.13-22652080177"
 ARG PLAYWRIGHT_PY_VERSION="1.58.0"
 ARG REQUESTS_VERSION="2.33.1"
@@ -47,7 +47,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 RUN useradd -m -d /home/runner runner \
     && usermod -aG sudo,docker runner \
-    && echo "runner ALL=(ALL) NOPASSWD:ALL" >> /etc/sudoers
+    && mkdir -p /etc/sudoers.d
 
 WORKDIR /home/runner
 
@@ -58,11 +58,15 @@ RUN mkdir -p /home/runner/actions-runner \
        elif [ "$ARCH" = "arm64" ]; then RUNNER_ARCH="arm64"; \
        elif [ "$ARCH" = "arm/v7" ] || [ "$ARCH" = "arm" ]; then RUNNER_ARCH="arm"; \
        else echo "Unsupported arch: $ARCH" && exit 1; fi \
-    && echo "Downloading runner for $RUNNER_ARCH" \
-    && curl -fsSL -o actions-runner.tar.gz \
+    && if [ "$RUNNER_VERSION" = "latest" ]; then \
+         RUNNER_VERSION="$(curl -fsSL --retry 3 https://api.github.com/repos/actions/runner/releases/latest | jq -er '.tag_name | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) | ltrimstr("v")')"; \
+       fi \
+    && echo "Downloading GitHub Actions runner version $RUNNER_VERSION for $RUNNER_ARCH" \
+    && curl -fsSL --retry 3 -o actions-runner.tar.gz \
        "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/actions-runner-linux-${RUNNER_ARCH}-${RUNNER_VERSION}.tar.gz" \
     && tar -xzf actions-runner.tar.gz \
-    && rm actions-runner.tar.gz
+    && rm actions-runner.tar.gz \
+    && printf "%s\n" "${RUNNER_VERSION}" > .image-runner-version
 
 ENV AGENT_TOOLSDIRECTORY=/opt/hostedtoolcache
 ENV RUNNER_TOOL_CACHE=/opt/hostedtoolcache
@@ -100,7 +104,8 @@ RUN set -eux; \
     rm -rf /tmp/python-toolcache
 
 COPY run.sh /run.sh
-RUN chmod +x /run.sh && chown -R runner:runner /home/runner /opt/hostedtoolcache
+COPY maintenance.sh /usr/local/bin/runner-maintenance
+RUN chmod +x /run.sh /usr/local/bin/runner-maintenance && chown -R runner:runner /home/runner /opt/hostedtoolcache
 
 USER root
 WORKDIR /home/runner/actions-runner
